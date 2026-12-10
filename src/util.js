@@ -198,7 +198,7 @@ export function levelup(gameStore, w, targetlevel) {
     mspdBonus += randBetween(wstat.mspd_lo, wstat.mspd_hi) / 1E6
     w.luckSheet += randBetween(wstat.luck_lo, wstat.luck_hi) / 1E4
     if (i % 5 == 0) {
-      w.skills.push(gameStore.randomSkill(w.skills))
+      w.skills.push(gameStore.randomSkill(w.skills, w.charkey))
     }
   }
   w.mspdSheet = wstat.mspd/100 * (1 + mspdBonus)

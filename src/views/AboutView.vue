@@ -265,6 +265,7 @@ import LinkToNode from "../components/lo/LinkToNode.vue";
 
     <h2>Changelog</h2>
     <ul style="padding-left: 16px;">
+      <li>A worker can now only get skills he can get ingame</li>
       <li>[2026-12-10 patch] worker skill simplification</li>
       <li>Empire > Best Untaken: configurable depth</li>
       <li>fall back to arsha.io prices for items not served by bdolytics</li>

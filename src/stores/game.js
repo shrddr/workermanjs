@@ -43,21 +43,43 @@ export const useGameStore = defineStore({
   }),
   
   actions: {
-    availableSkillPool(haveSkills, skillToChange) {
+    // skills a worker can ever have: those from groups it rolls (skill_groups weight > 0)
+    // plus its own fixed default skill (named workers)
+    learnableSkills(charkey) {
+      const ws = this.workerStatic[charkey]
+      if (!ws?.skill_groups) return this.skillKeys
+      return this.skillKeys.filter(sk =>
+        sk == ws.default_skill || ws.skill_groups[this.skillData[sk].group] > 0
+      )
+    },
+    availableSkillPool(haveSkills, skillToChange, charkey) {
       const haveSet = new Set(haveSkills)
-      //console.log(haveSkills)
       if (skillToChange)
         haveSet.delete(skillToChange)
-      const ret = this.skillKeys
+      const ret = this.learnableSkills(charkey)
         .filter(sk => !(haveSet.has(sk)))
-      //console.log(skillToChange, ret)
+      // keep showing a skill the worker already has even if it's not learnable (e.g. imported)
+      if (skillToChange in this.skillData && !ret.includes(skillToChange))
+        ret.push(skillToChange)
       return ret
     },
-    randomSkill(haveSkills) {
-      const pool = this.availableSkillPool(haveSkills)
-      const ret = pool[Math.floor(Math.random()*pool.length)]
-      //console.log('random skill', ret)
-      return ret
+    randomSkill(haveSkills, charkey) {
+      const ws = this.workerStatic[charkey]
+      const pool = this.availableSkillPool(haveSkills, undefined, charkey)
+        .filter(sk => sk != ws?.default_skill)
+      if (ws?.skill_groups) {
+        // roll a group by the worker's weights, then a skill within it
+        const byGroup = {}
+        for (const sk of pool)
+          (byGroup[this.skillData[sk].group] ??= []).push(sk)
+        const groups = Object.keys(byGroup).filter(g => ws.skill_groups[g] > 0)
+        let r = Math.random() * groups.reduce((a, g) => a + ws.skill_groups[g], 0)
+        for (const g of groups) {
+          r -= ws.skill_groups[g]
+          if (r < 0) return byGroup[g][Math.floor(Math.random()*byGroup[g].length)]
+        }
+      }
+      return pool[Math.floor(Math.random()*pool.length)]
     },
     wspdBonusOnPlantzone(w) {
       let ret = 0

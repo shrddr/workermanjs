@@ -129,24 +129,33 @@ export default {
       const skillData = this.gameStore.skillData
       const daily = skills => this.profit({...this.workerEditing, skills}).priceDaily
 
-      // workshop repeat skills multiply output, so they always take the first slots
+      // only skills this worker can have (its roll groups + its own default skill)
+      const pool = this.gameStore.learnableSkills(this.workerEditing.charkey).map(String)
+
+      // named worker's default skill can't be changed
       const fixedSkills = []
+      const defaultSkill = String(this.gameStore.workerStatic[this.workerEditing.charkey]?.default_skill)
+      if (defaultSkill in skillData)
+        fixedSkills.push(defaultSkill)
+
+      // workshop repeat skills multiply output, so they always take the next slots
       let mlActions = ["mspd", "luck"]
       if (this.gameStore.jobIsWorkshop(this.workerEditing.job)) {
         mlActions = ["mspd"]  // luck doesn't affect workshop profit
         const industry = this.userStore.userWorkshops[this.workerEditing.job.hk]?.industry
         const repeatKey = this.gameStore.repeatSkillKey(industry)
         if (repeatKey) {
-          const repeatSkills = Object.keys(skillData)
-            .filter(k => repeatKey in skillData[k])
+          const repeatSkills = pool
+            .filter(k => repeatKey in skillData[k] && !fixedSkills.includes(k))
             .sort((a, b) => skillData[b][repeatKey] - skillData[a][repeatKey])
-          fixedSkills.push(...repeatSkills.slice(0, maxSkills))
+          fixedSkills.push(...repeatSkills.slice(0, maxSkills - fixedSkills.length))
         }
       }
       const freeSlots = maxSkills - fixedSkills.length
+      const candidates = pool.filter(k => !fixedSkills.includes(k))
 
       // wspd skills, best first; among equal wspd prefer the one that also gives mspd
-      const wSkills = Object.entries(skillData)
+      const wSkills = candidates.map(k => [k, skillData[k]])
         .filter(([, skill]) => "wspd" in skill)
         .map(([key, skill]) => ({key, amount: skill.wspd, mspd: skill.mspd ?? 0}))
         .sort((a, b) => b.amount - a.amount || b.mspd - a.mspd)
@@ -166,7 +175,7 @@ export default {
       }
 
       // trade wspd slots for mspd/luck skills one at a time, keeping the most profitable mix
-      const mlSkills = new Set(Object.keys(skillData).filter(k => mlActions.some(act => act in skillData[k])))
+      const mlSkills = new Set(candidates.filter(k => mlActions.some(act => act in skillData[k])))
       const allW = [...fixedSkills, ...wBonuses[freeSlots]]
       let best = {skills: allW, daily: daily(allW)}
       const mlBestSkills = []
@@ -526,7 +535,7 @@ export default {
               class="w30em animable"
               style="width:30em;"
             >
-              <option v-for="sk in gameStore.availableSkillPool(workerEditing.skills, workerEditing.skills[n-1])" :value="sk">
+              <option v-for="sk in gameStore.availableSkillPool(workerEditing.skills, workerEditing.skills[n-1], workerEditing.charkey)" :value="sk">
                 {{ gameStore.uloc.skill[sk] + " / " + gameStore.uloc.skilldesc[sk] }}
               </option>
             </select> 

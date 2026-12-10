@@ -173,7 +173,9 @@ export default {
         job: null,
       }
 
-      w.skills.push(this.gameStore.randomSkill(w.skills))
+      // named workers start with their fixed default skill
+      const defaultSkill = this.gameStore.workerStatic[charkey].default_skill
+      w.skills.push(defaultSkill in this.gameStore.skillData ? defaultSkill : this.gameStore.randomSkill(w.skills, charkey))
       
       levelup(this.gameStore, w, 40)
       w.wspdSheet = Math.round(w.wspdSheet * 100) / 100
