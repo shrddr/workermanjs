@@ -182,6 +182,8 @@ In this case, use average CP value (sum up all workshop-related CP costs and div
         <option value="siege">siege</option>
         <option value="mount">mount</option>
         <option value="exclus">exclusive</option>
+        <option value="pack">pack</option>
+        <option value="make">make</option>
         <option value="pack_produce">pack_produce</option>
         <option value="pack_herb">pack_herb</option>
         <option value="pack_mushr">pack_mushr</option>

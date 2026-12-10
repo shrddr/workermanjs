@@ -341,6 +341,8 @@ export const useGameStore = defineStore({
         "siege": "siege",
         "mount": "mount",
         "exclus": "exclusive",
+        "pack": "pack",
+        "make": "make",
         "pack_produce": "pack_produce",
         "pack_herb": "pack_herb",
         "pack_mushr": "pack_mushr",
@@ -972,14 +974,22 @@ export const useGameStore = defineStore({
       return {statsOnWs, distance, cyclesDaily}
     },
 
+    // repeat skills are generic: "pack" covers pack and all pack_* industries, "make" make and all make_*
+    repeatSkillKey(industry) {
+      const group = industry?.split('_')[0]
+      return group == 'pack' || group == 'make' ? group : null
+    },
+
     repeatsWorkshopWorker(w, industry) {
       let ret = 1
       if (!this.ready) return ret
+      const repeatKey = this.repeatSkillKey(industry)
+      if (!repeatKey) return ret
       w.skills.forEach(sk => {
         const skillBonuses = this.skillData[sk]
         if (skillBonuses === undefined)
           return
-        if (industry in skillBonuses) ret += skillBonuses[industry]
+        if (repeatKey in skillBonuses) ret += skillBonuses[repeatKey]
       })
       //console.log('repeatsWorkshopWorker', w.label, industry, ret)
       return ret

@@ -257,7 +257,7 @@ export const useRoutingStore = defineStore({
           if (gameStore.craftInputs && rcp in gameStore.craftInputs) {
             const inputs = gameStore.craftInputs[rcp]
             for (const sk of worker.skills) {
-              if (sk > 0) {
+              if (sk in gameStore.skillData) {
                 if ('thriftyA' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyA
                 if ('thriftyB' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyB
                 if ('thriftyC' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyC
@@ -377,7 +377,7 @@ export const useRoutingStore = defineStore({
           if (gameStore.craftInputs && rcp in gameStore.craftInputs) {
             const inputs = gameStore.craftInputs[rcp]
             for (const sk of worker.skills) {
-              if (sk > 0) {
+              if (sk in gameStore.skillData) {
                 if ('thriftyA' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyA
                 if ('thriftyB' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyB
                 if ('thriftyC' in gameStore.skillData[sk]) thriftyPercent += gameStore.skillData[sk].thriftyC

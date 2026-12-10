@@ -51,6 +51,14 @@ export default {
     statRank() {
       return this.gameStore.workerStatRank(this.workerEditing)
     },
+    canOptimize() {
+      const job = this.workerEditing.job
+      // workshops stay disabled until their income accounts for thrifty skills
+      // (manualCycleIncome is a frozen per-workshop snapshot)
+      if (this.gameStore.jobIsWorkshop(job))
+        return false
+      return !!(job && job.pzk in this.routingStore.pzJobs)
+    },
   },
 
   data: () => ({
@@ -116,120 +124,88 @@ export default {
       return 1 + Math.floor(level / 5)
     },
 
-    suggestBestSkills(level, isPlantzone) {
-      const maxSkills = this.maxSkillsAtLevel(level)
+    suggestBestSkills() {
+      const maxSkills = this.maxSkillsAtLevel(this.workerEditing.level)
+      const skillData = this.gameStore.skillData
+      const daily = skills => this.profit({...this.workerEditing, skills}).priceDaily
 
-      const wBonuses = {0: {skills: []}}
-      const wActions = ["wspd"]
-      if (isPlantzone)
-        wActions.push("wspd_farm")
-
-      const wSkills = []
-      for (const [key, skill] of Object.entries(this.gameStore.skillData)) {
-        wActions.some(act => skill.hasOwnProperty(act) && wSkills.push({key, amount: skill[act], mspd: skill.hasOwnProperty("mspd") ? skill.mspd : 0}))
-      }
-
-      wSkills.sort(function (a, b) {
-        if (b.amount != a.amount) return b.amount-a.amount
-        // if wSkills delves into +2w territory, always lead with +2w+7m
-        return b.mspd-a.mspd
-      })
-
-      for (let i = 1; i <= maxSkills; i++) {
-        const tempSkills = wSkills.slice(0, i).map( ({key}) => (key) )
-        const newDaily = this.profit({
-          ...this.workerEditing,
-          skills: tempSkills
-        }).priceDaily
-        wBonuses[i] = {skills: tempSkills, daily: newDaily}
-        // if wSkills doesn't contain +2w+7m, try to replace the last one with +2w+7m
-        // if doing doesn't increase profit, do nothing 
-        // - it will be considered in mlSkill section
-        if (tempSkills.every(sk => !this.gameStore.skillData[sk].hasOwnProperty("mspd"))) {
-          const modSkills = [...tempSkills]
-          const wmSkills = wSkills.filter(ss => ss.mspd > 0)
-          if (wmSkills.length > 0) {
-            modSkills[modSkills.length - 1] = wmSkills[0]
-            const modDaily = this.profit({
-              ...this.workerEditing,
-              skills: modSkills
-            }).priceDaily
-            if (modDaily > newDaily) {
-              wBonuses[i] = {skills: modSkills, daily: modDaily}
-              console.log('using wmSkill')
-            }
-          }
+      // workshop repeat skills multiply output, so they always take the first slots
+      const fixedSkills = []
+      let mlActions = ["mspd", "luck"]
+      if (this.gameStore.jobIsWorkshop(this.workerEditing.job)) {
+        mlActions = ["mspd"]  // luck doesn't affect workshop profit
+        const industry = this.userStore.userWorkshops[this.workerEditing.job.hk]?.industry
+        const repeatKey = this.gameStore.repeatSkillKey(industry)
+        if (repeatKey) {
+          const repeatSkills = Object.keys(skillData)
+            .filter(k => repeatKey in skillData[k])
+            .sort((a, b) => skillData[b][repeatKey] - skillData[a][repeatKey])
+          fixedSkills.push(...repeatSkills.slice(0, maxSkills))
         }
-        //console.log(wBonuses[i])
       }
-      console.log('wBonuses', wBonuses)
-      
-      // then mlSkills
-      const mlActions = ["mspd", "luck"]
+      const freeSlots = maxSkills - fixedSkills.length
 
-      const mlSkills = new Set()
-      for (const [key, skill] of Object.entries(this.gameStore.skillData)) {
-        const fits = mlActions.some(act => skill.hasOwnProperty(act))
-        if (fits)
-          mlSkills.add(key)
+      // wspd skills, best first; among equal wspd prefer the one that also gives mspd
+      const wSkills = Object.entries(skillData)
+        .filter(([, skill]) => "wspd" in skill)
+        .map(([key, skill]) => ({key, amount: skill.wspd, mspd: skill.mspd ?? 0}))
+        .sort((a, b) => b.amount - a.amount || b.mspd - a.mspd)
+      const wmSkill = wSkills.find(s => s.mspd > 0)
+
+      // wBonuses[i]: best i wspd skills
+      const wBonuses = {0: []}
+      for (let i = 1; i <= freeSlots; i++) {
+        let skills = wSkills.slice(0, i).map(s => s.key)
+        // if top-i has no wspd+mspd skill, try swapping the last one for it
+        if (wmSkill && skills.every(sk => !("mspd" in skillData[sk]))) {
+          const modSkills = [...skills.slice(0, -1), wmSkill.key]
+          if (daily([...fixedSkills, ...modSkills]) > daily([...fixedSkills, ...skills]))
+            skills = modSkills
+        }
+        wBonuses[i] = skills
       }
-      console.log('mlSkills', mlSkills)
 
-      const stepResults = [wBonuses[maxSkills]]
+      // trade wspd slots for mspd/luck skills one at a time, keeping the most profitable mix
+      const mlSkills = new Set(Object.keys(skillData).filter(k => mlActions.some(act => act in skillData[k])))
+      const allW = [...fixedSkills, ...wBonuses[freeSlots]]
+      let best = {skills: allW, daily: daily(allW)}
       const mlBestSkills = []
-      for (let i = 1; i <= maxSkills; i++) {
-        // at each i, calculate profit of (i best mlSkills + 9-i wSkills) mix
-        const stepBaseSkills = [...wBonuses[maxSkills-i].skills, ...mlBestSkills]
-        const stepCandidates = []
+      for (let i = 1; i <= freeSlots; i++) {
+        const base = [...fixedSkills, ...wBonuses[freeSlots - i], ...mlBestSkills]
+        let stepBest = null
         for (const sk of mlSkills) {
-          if (wBonuses[maxSkills-i].skills.some(k => k==sk))
-            continue
-          const tempSkills = [...stepBaseSkills, sk]
-          const newDaily = this.profit({...this.workerEditing, skills: tempSkills}).priceDaily
-          stepCandidates.push({sk, daily: newDaily})
+          if (base.includes(sk)) continue
+          const d = daily([...base, sk])
+          if (!stepBest || d > stepBest.daily) stepBest = {sk, daily: d}
         }
-        
-        if (stepCandidates.length > 0) {
-          stepCandidates.sort((a,b) => b.daily-a.daily)
-          // best of wl candidates at i-th step
-          const stepBestSkill = stepCandidates[0].sk
-          const stepSkills = [...stepBaseSkills, stepBestSkill]
-          stepResults[i] = {skills: stepSkills, daily: stepCandidates[0].daily}
-          //console.log(i, 'ml', 9-i, 'w =', stepResults[i])
-          mlBestSkills.push(stepBestSkill)
-          mlSkills.delete(stepBestSkill)
-        }
-        else
-          mlBestSkills.push(0)
+        if (!stepBest) break
+        if (stepBest.daily > best.daily) best = {skills: [...base, stepBest.sk], daily: stepBest.daily}
+        mlBestSkills.push(stepBest.sk)
+        mlSkills.delete(stepBest.sk)
       }
+      console.log('suggestBestSkills', best)
 
-      stepResults.sort((a,b) => b.daily-a.daily)
-      if (stepResults.length > 0) {
-        const newSet = new Set(stepResults[0].skills)
-        console.log(newSet)
-        const ordered = new Array(newSet.size)
-        for (let i = 0; i < maxSkills; i++) {
-          const oldSkill = String(this.workerEditing.skills[i])
-          if (newSet.has(oldSkill)) {
-            ordered[i] = Number(oldSkill)
-            newSet.delete(oldSkill)
-          }
+      // keep skills that stay at their current slots, fill the rest with new ones
+      const newSet = new Set(best.skills.map(String))
+      const ordered = []
+      for (let i = 0; i < maxSkills; i++) {
+        const oldSkill = String(this.workerEditing.skills[i])
+        if (newSet.has(oldSkill)) {
+          ordered[i] = Number(oldSkill)
+          newSet.delete(oldSkill)
         }
-        console.log(this.workerEditing.skills, newSet)
-        const newList = [...newSet]
-        for (let i = 0; i < maxSkills; i++) {
-          if (ordered[i] == undefined) {
-            ordered[i] = Number(newList.shift())
-            document.querySelector("#skill"+i).classList.add("anim")
-            setTimeout(() => {
-              document.querySelector("#skill"+i).classList.remove("anim")
-            }, 500)
-          }
-        }
-        this.workerEditing.skills = ordered
       }
-      else
-        console.log('worker skills optimization failed')
+      const newList = [...newSet]
+      for (let i = 0; i < maxSkills && newList.length; i++) {
+        if (ordered[i] === undefined) {
+          ordered[i] = Number(newList.shift())
+          document.querySelector("#skill"+i).classList.add("anim")
+          setTimeout(() => {
+            document.querySelector("#skill"+i).classList.remove("anim")
+          }, 500)
+        }
+      }
+      this.workerEditing.skills = ordered
     },
 
     recalcStats(newChar, newLevel) {
@@ -535,7 +511,7 @@ export default {
                 clear
               </button>
               {{  }}
-              <button :disabled="!(workerEditing.job && workerEditing.job.pzk in this.routingStore.pzJobs)" @click="suggestBestSkills(workerEditing.level, true)">
+              <button :disabled="!canOptimize" @click="suggestBestSkills()">
                 optimize
               </button>
             </div>
