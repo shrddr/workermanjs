@@ -97,7 +97,7 @@ export default {
             skills: [],
             job: null,
           }
-          w.skills.push(1011)
+          w.skills.push(2022)  // +5 wspd
           
           const statsOnPz = this.gameStore.workerStatsOnPlantzone(w)
 

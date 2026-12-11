@@ -536,7 +536,7 @@ export default {
               style="width:30em;"
             >
               <option v-for="sk in gameStore.availableSkillPool(workerEditing.skills, workerEditing.skills[n-1], workerEditing.charkey)" :value="sk">
-                {{ gameStore.uloc.skill[sk] + " / " + gameStore.uloc.skilldesc[sk] }}
+                {{ (sk == gameStore.workerStatic[workerEditing.charkey]?.default_skill ? "🧬 " : "") + gameStore.uloc.skill[sk] + " / " + gameStore.uloc.skilldesc[sk] }}
               </option>
             </select> 
             <img v-if="prerelease_skillicon" :src="`data/icons/skill/${workerEditing.skills[n-1]}.png`" width="22" height="22"/>
